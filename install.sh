@@ -28,6 +28,7 @@ id "$ADMIN_USER" >/dev/null 2>&1 || die "Host user does not exist: $ADMIN_USER"
 [[ -f /etc/fedora-release ]] || die "This installer currently targets Fedora Linux hosts."
 command -v sudo >/dev/null 2>&1 || die "sudo is required."
 command -v dnf >/dev/null 2>&1 || die "dnf is required."
+command -v loginctl >/dev/null 2>&1 || die "loginctl is required."
 [[ -f "$SCRIPT_DIR/Containerfile" && -f "$SCRIPT_DIR/scripts/agent-run.sh" && -f "$SCRIPT_DIR/scripts/prepare-project.sh" ]] \
     || die "Run install.sh from the repository root; required files are missing."
 
@@ -59,6 +60,11 @@ fi
 
 sudo usermod -aG "$AGENT_GROUP" "$AGENT_USER"
 sudo usermod -aG "$AGENT_GROUP" "$ADMIN_USER"
+
+note "Enabling a persistent systemd user manager for $AGENT_USER"
+sudo loginctl enable-linger "$AGENT_USER"
+LINGER="$(sudo loginctl show-user "$AGENT_USER" -p Linger --value)"
+[[ "$LINGER" == "yes" ]] || die "Could not enable systemd lingering for $AGENT_USER."
 
 # Rootless Podman needs subordinate UID/GID ranges. Preserve any existing ranges.
 ensure_subid_range() {
@@ -131,6 +137,7 @@ Sandbox files:      $SANDBOX_DIR
 Project directory:  $PROJECT_ROOT
 Rootless image:     $IMAGE
 SELinux:            Enforcing (left unchanged)
+Systemd lingering:  $LINGER
 OCI runtime:        $RUNTIME
 
 IMPORTANT:
@@ -145,6 +152,9 @@ IMPORTANT:
      $SANDBOX_DIR/scripts/agent-run.sh $PROJECT_ROOT/PROJECT
 6. Inside the container, run:
      agy
+
+The installer enables lingering for $AGENT_USER so its systemd user manager is
+available to rootless Podman without requiring an interactive login for that account.
 
 The installer does not configure Antigravity's agent mode, authenticate your account,
 or mount your host home directory.

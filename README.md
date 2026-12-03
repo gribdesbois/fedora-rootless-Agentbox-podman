@@ -2,7 +2,7 @@
 
 A repeatable, rootless Podman environment for running Google's Antigravity CLI (`agy`) against explicitly shared project directories.
 
-The design assumes the coding agent is **untrusted**. Podman and host SELinux provide the outer isolation boundary; the agent is not responsible for enforcing its own security.
+The design assumes the coding agent is untrusted. Podman and host SELinux provide the outer isolation boundary; the agent is not responsible for enforcing its own security.
 
 This repository currently targets Fedora Linux hosts with SELinux enforcing. It was assembled around a Fedora Asahi Remix / Fedora 45 aarch64 host and a Fedora 44 container image. It is not a generic cross-distribution installer.
 
@@ -20,14 +20,14 @@ This repository currently targets Fedora Linux hosts with SELinux enforcing. It 
     └── YOUR-PROJECT/
 ```
 
-Host identities:
+### Host identities
 
 - Your normal host account remains the administrator and project owner.
 - `agentbox` is a dedicated password-locked, unprivileged account used to run rootless Podman.
 - `agentprojects` is the shared group used for project access.
-- `agentbox` is not meant to have `wheel`/sudo membership.
+- `agentbox` is not meant to have `wheel`/`sudo` membership.
 
-Container identities:
+### Container identities
 
 - The image runs as `agent` (UID/GID 10001), not container root.
 - The container gets one project mounted read/write at `/workspace`.
@@ -40,8 +40,9 @@ Container identities:
 ### Host
 
 - Fedora Linux (the installer checks for `/etc/fedora-release`).
-- SELinux installed and already in **Enforcing** mode. The installer refuses to change SELinux mode or generate local allow policies.
-- A normal host account with working `sudo` access.
+- SELinux installed and already in Enforcing mode. The installer refuses to change SELinux mode or generate local allow policies.
+- A normal host account with working sudo access.
+- A working systemd/logind environment (`loginctl`), used to enable lingering for the agent account.
 - Internet access for DNF, the Fedora base image, and Google's Antigravity installer.
 - A local filesystem that supports SELinux extended attributes and rootless Podman storage.
 - aarch64 or x86_64 hardware supported by Fedora and the selected container image.
@@ -58,15 +59,17 @@ The installer installs these Fedora packages:
 
 Rootless Podman also requires subordinate UID/GID ranges in `/etc/subuid` and `/etc/subgid`. The installer preserves existing ranges and adds the Podman-documented `10000-75535` range only if the account has no range of at least 65536 IDs and that range does not overlap another account.
 
-### Accounts and privileges
+## Accounts and privileges
 
-The installer must be run by your normal sudo-capable account, **not by root**. It creates or reuses `agentbox`, locks its password, checks that it is not in `wheel`/`sudo`, and adds it to `agentprojects`.
+The installer must be run by your normal sudo-capable account, not by root. It creates or reuses `agentbox`, locks its password, checks that it is not in `wheel`/`sudo`, and adds it to `agentprojects`.
 
 The installer also adds your current host account to `agentprojects`. Log out and back in after installation so your normal login session receives the new supplementary group.
 
+The installer enables systemd lingering for `agentbox` with `loginctl enable-linger`. This keeps the account's systemd user manager available when the installer invokes rootless Podman through `sudo -iu agentbox`; you do not need to log in interactively as `agentbox` first.
+
 ## Install
 
-Clone this repository somewhere convenient, then:
+Clone this repository somewhere convenient, then run:
 
 ```bash
 cd agentbox-podman-kit
@@ -79,12 +82,14 @@ The installer:
 1. Checks Fedora and SELinux enforcing mode.
 2. Installs the host packages.
 3. Creates `agentbox` and `agentprojects`.
-4. Configures subordinate IDs for rootless Podman if needed.
-5. Creates `/agents/shared/agent-sandbox` and `/agents/shared/agent-projects`.
-6. Sets setgid and default ACLs on the project root so new projects inherit the shared group access.
-7. Installs the launcher and project-preparation scripts.
-8. Verifies rootless Podman and `crun` as `agentbox`.
-9. Builds `localhost/agent-dev` **as agentbox**, not as root.
+4. Adds your host account to `agentprojects`.
+5. Enables and verifies systemd lingering for `agentbox`.
+6. Configures subordinate IDs for rootless Podman if needed.
+7. Creates `/agents/shared/agent-sandbox` and `/agents/shared/agent-projects`.
+8. Sets setgid and default ACLs on the project root so new projects inherit the shared group access.
+9. Installs the launcher and project-preparation scripts.
+10. Verifies rootless Podman and `crun` as `agentbox`.
+11. Builds `localhost/agent-dev` as `agentbox`, not as root.
 
 The container base defaults to Fedora 44. Override it at install time if you deliberately want another Fedora image tag:
 
@@ -122,7 +127,7 @@ This helper recursively:
 - Sets the setgid bit on project directories.
 - Applies SELinux type `container_file_t`.
 
-**Review this before running it on a project with intentionally restricted group permissions.** It deliberately makes the project group-writable, including its `.git` directory.
+Review this before running it on a project with intentionally restricted group permissions. It deliberately makes the project group-writable, including its `.git` directory.
 
 The helper uses `chcon`, matching the working host-side preparation approach. `chcon` is not a persistent file-context rule: a later `restorecon` or full filesystem relabel can reset the label. If that happens, run the preparation helper again.
 
@@ -130,7 +135,7 @@ The launcher refuses to start a project unless its root has SELinux type `contai
 
 ## Launch
 
-After logging out and back in on the host:
+After logging out and back in on the host so the new supplementary group is active:
 
 ```bash
 sudo -iu agentbox
@@ -170,13 +175,13 @@ Set these inside the running CLI using `/config`. The installer deliberately doe
 
 Official references:
 
-- [Antigravity CLI installation](https://antigravity.google/docs/cli/tutorial/)
-- [Antigravity execution modes](https://antigravity.google/docs/cli/modes)
-- [Antigravity agent settings](https://antigravity.google/docs/agent-settings)
-- [Podman installation](https://podman.io/docs/installation)
-- [Podman rootless mode](https://docs.podman.io/en/latest/markdown/podman.1.html)
-- [Podman volume options and SELinux labels](https://docs.podman.io/en/latest/markdown/podman-run.1.html)
-- [Podman `keep-groups`](https://docs.podman.io/en/latest/markdown/podman-create.1.html)
+- Antigravity CLI installation
+- Antigravity execution modes
+- Antigravity agent settings
+- Podman installation
+- Podman rootless mode
+- Podman volume options and SELinux labels
+- Podman keep-groups
 
 ## Security model and known limits
 
@@ -189,7 +194,7 @@ Official references:
 - Mounts only the selected project as a read/write host bind mount.
 - Gives each project a separate persistent agent home volume.
 - Leaves SELinux enforcing and uses `container_file_t` on the explicitly shared project tree.
-- Applies memory and CPU limits (`3g` and `4 CPUs` by default).
+- Applies memory and CPU limits (3g and 4 CPUs by default).
 
 ### What it does not guarantee
 
@@ -205,9 +210,9 @@ This is a useful containment boundary, not a VM and not a proof against every co
 
 ### Git is not technically read-only
 
-The workflow policy is that **you operate Git** and approve terminal commands. However, the current project mount is read/write in its entirety. In `accept-edits` mode, Antigravity can automatically edit workspace files, and `.git` is inside that workspace.
+The workflow policy is that you operate Git and approve terminal commands. However, the current project mount is read/write in its entirety. In `accept-edits` mode, Antigravity can automatically edit workspace files, and `.git` is inside that workspace.
 
-Therefore, this version does **not** technically prevent the agent from modifying `.git` metadata through file edits. `request-review` governs tool/command execution; it does not turn `.git` into a read-only directory.
+Therefore, this version does not technically prevent the agent from modifying `.git` metadata through file edits. `request-review` governs tool/command execution; it does not turn `.git` into a read-only directory.
 
 If you want that enforced by the filesystem, the launcher needs an additional read-only `.git` mount (with separate handling for worktrees, submodules, and `.git` files). This kit intentionally preserves the current mount design rather than silently changing it.
 
@@ -255,6 +260,7 @@ getenforce
 ls -Zd /agents/shared/agent-projects/my-project
 id agentbox
 grep '^agentbox:' /etc/subuid /etc/subgid
+loginctl show-user agentbox -p Linger
 ```
 
 ## Uninstall / cleanup
