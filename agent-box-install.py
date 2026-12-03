@@ -1,7 +1,7 @@
 from pathlib import Path
 import zipfile, textwrap, os, subprocess, json
 
-root = Path("/mnt/data/agentbox-podman-kit")
+root = Path(__file__).resolve().parent
 (root / "scripts").mkdir(parents=True, exist_ok=True)
 
 files = {
@@ -88,7 +88,7 @@ SELINUX_MODE="$(getenforce)"
 [[ "$SELINUX_MODE" == "Enforcing" ]] || die "SELinux must already be Enforcing. This installer will not change SELinux mode (current: $SELINUX_MODE)."
 
 note "Installing Fedora packages"
-sudo dnf install -y podman crun acl git shadow-utils
+sudo dnf install -y podman crun git shadow-utils acl
 
 note "Creating the dedicated group and account"
 if ! getent group "$AGENT_GROUP" >/dev/null; then
@@ -616,7 +616,7 @@ for rel, content in files.items():
         path.chmod(0o755)
 
 # Create a zip archive suitable for committing/unpacking as a repository.
-zip_path = Path("/mnt/data/agentbox-podman-kit.zip")
+zip_path = root.parent / f"{root.name}.zip"
 with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
     for path in sorted(root.rglob("*")):
         if path.is_file():
