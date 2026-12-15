@@ -1,5 +1,5 @@
 
-ARG FEDORA_VERSION=44
+ARG FEDORA_VERSION=45
 
 FROM docker.io/library/fedora:${FEDORA_VERSION}
 
@@ -32,6 +32,9 @@ RUN groupadd --gid 10001 agent \
 ENV HOME=/home/agent \
     PATH=/home/agent/.local/bin:${PATH} \
     npm_config_cache=/home/agent/.npm
+
+RUN npm install --global pnpm@latest \
+    && pnpm --version
 
 USER agent
 
